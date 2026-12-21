@@ -8,6 +8,7 @@ DEFAULT_CONTEXT_AFTER = 5
 DEFAULT_TAIL_LINES = 10
 MIN_PASTED_LOG_LINES = 3
 
+ANSI_COLOR_PATTERN = re.compile(r"\x1b\[[0-9;:]*m")
 ERROR_PATTERN = re.compile(
     r"""
     \[(?:ERROR|FATAL)\]
@@ -56,7 +57,9 @@ def extract_relevant_log_lines(
         return ""
 
     lines = log_text.splitlines()
-    error_indexes = _find_error_indexes(lines)
+    # Match against uncolored text but keep the original lines for the caller.
+    plain_lines = [ANSI_COLOR_PATTERN.sub("", line) for line in lines]
+    error_indexes = _find_error_indexes(plain_lines)
     if not error_indexes:
         tail = max(0, tail_lines)
         return "\n".join(lines[-tail:]) if tail else ""
@@ -70,7 +73,7 @@ def extract_relevant_log_lines(
         end = min(len(lines), index + after + 1)
         selected_indexes.update(range(start, end))
 
-    footer_indexes = _find_failure_footer_indexes(lines)
+    footer_indexes = _find_failure_footer_indexes(plain_lines)
     if footer_indexes and footer_indexes[-1] >= max(error_indexes):
         selected_indexes.update(footer_indexes)
 
@@ -96,6 +99,7 @@ def is_pasted_build_log(text: str, min_lines: int = MIN_PASTED_LOG_LINES) -> boo
     if len(lines) < min_lines:
         return False
 
+    lines = [ANSI_COLOR_PATTERN.sub("", line) for line in lines]
     return bool(_find_error_indexes(lines)) or any(
         FAILURE_FOOTER_PATTERN.search(line) for line in lines
     )
